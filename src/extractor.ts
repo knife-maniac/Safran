@@ -2,6 +2,8 @@ import { Feed as ParsedFeed } from '@rowanmanning/feed-parser/lib/feed/base';
 import { FeedItem } from '@rowanmanning/feed-parser/lib/feed/item/base';
 import { parseFeed } from '@rowanmanning/feed-parser';
 
+import { setTimeout } from 'timers/promises';
+
 import { IFeedConfiguration } from './configuration';
 
 
@@ -37,14 +39,16 @@ export interface IExtractionResult {
 
 const FAVICON_PATHS = ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png'];
 const FAVICON_TIMEOUT_IN_MS = 5000;
+const MAX_FETCH_ATTEMPTS = 3;
+const RETRY_DELAY_IN_MS = 2000;
 
 
 async function getFeedIcon(feed: ParsedFeed, feedUrl: string): Promise<string | null> {
-    if (feed?.image?.url) return feed.image.url;
-    // No icon in the feed: return the first conventional favicon location that serves an image
-    for (const path of FAVICON_PATHS) {
+    // Return the first of the feed's own icon (which can be broken) and conventional favicon locations that serves an image
+    const candidates = feed?.image?.url ? [feed.image.url, ...FAVICON_PATHS] : FAVICON_PATHS;
+    for (const candidate of candidates) {
         try {
-            const faviconUrl = new URL(path, feedUrl).href;
+            const faviconUrl = new URL(candidate, feedUrl).href;
             const response = await fetch(faviconUrl, { signal: AbortSignal.timeout(FAVICON_TIMEOUT_IN_MS) });
             await response.body?.cancel();
             // Some servers answer missing files with an HTML page, hence the content type check
@@ -78,10 +82,39 @@ function getImage(item: FeedItem): string | null {
         || null;
 }
 
+function resolveUrl(url: string | null, itemUrl: string | null, feedUrl: string): string | null {
+    if (!url) return null;
+    try {
+        // Feeds can use relative URLs ('/image.jpg', '//cdn.example.com/image.jpg'), relative to the item's page
+        return new URL(url, new URL(itemUrl ?? '', feedUrl)).href;
+    } catch {
+        return null;
+    }
+}
+
+function getErrorMessage(error: unknown): string {
+    if (!(error instanceof Error)) return String(error);
+    // fetch() only says 'fetch failed', the actual reason (timeout, DNS, TLS…) is in the cause
+    return error.cause instanceof Error ? `${error.message} (${error.cause.message})` : error.message;
+}
+
+async function fetchWithRetries(url: string): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await fetch(url);
+        } catch (error) {
+            // Network errors are often transient (e.g. a busy server not answering), so retry before giving up
+            if (attempt >= MAX_FETCH_ATTEMPTS) throw error;
+            console.warn(`Failed to fetch '${url}' (attempt ${attempt}/${MAX_FETCH_ATTEMPTS}), retrying : ${getErrorMessage(error)}`);
+            await setTimeout(RETRY_DELAY_IN_MS);
+        }
+    }
+}
+
 
 export async function extractFeed(feed: IFeedConfiguration): Promise<IFeedExtractionResult> {
     try {
-        const response = await fetch(feed.url);
+        const response = await fetchWithRetries(feed.url);
         const parsedFeed: ParsedFeed = parseFeed(await response.text());
         const feedData: IExtractedFeedData = {
             ...feed,
@@ -95,13 +128,13 @@ export async function extractFeed(feed: IFeedConfiguration): Promise<IFeedExtrac
                 title: item.title ?? '',
                 link: item.url ?? '',
                 description: item.description ?? item.content ?? '',
-                image: getImage(item),
+                image: resolveUrl(getImage(item), item.url, feed.url),
                 pubDate: item.published ? new Date(item.published).toISOString() : item.updated ? new Date(item.updated).toISOString() : null
             };
         });
         return { feedData, feedItems };
     } catch (error) {
-        return { feedData: { ...feed }, error: error instanceof Error ? error.message : String(error) };
+        return { feedData: { ...feed }, error: getErrorMessage(error) };
     }
 }
 
