@@ -32,7 +32,7 @@ Hence a wealth of information creates a poverty of attention.<br/><br/>
 
 ## The problem
 
-Today's feeds are built to capture attention, not to inform. Infinite scrolling and instant gratification erode our attention span; opaque algorithms lock us into echo chambers; and behind the scenes, fingerprinting and behavioural metadata are used to map our social networks, build psychographic profiles and sell access to our vulnerabilities, whether to push harmful products or deny needed services.
+Today's feeds are built to capture attention, not to inform. Infinite scrolling and instant gratification erode our attention span, opaque algorithms lock us into echo chambers, and behind the scenes, fingerprinting and behavioural metadata are used to map our social networks, build psychographic profiles and sell access to our vulnerabilities, whether to push harmful products or deny needed services.
 
 ## How Safran answers it
 
@@ -75,12 +75,12 @@ Today's feeds are built to capture attention, not to inform. Infinite scrolling 
 
 If a feed stays silent, check the viewer's **Diagnosis** page (`/diagnosis/`): it lists the status of every feed, broken ones first.
 
-To preview the viewer locally, run `npm run dev` and open http://localhost:8080. It serves [`public/`](public) with the sample digest from [`sample/`](sample); use `npm run dev -- dist` to preview your last real digest instead.
+To preview the viewer locally, run `npm run dev` and open http://localhost:8080. It serves [`public/`](public) with the sample digest from [`sample/`](sample). Use `npm run dev -- dist` to preview your last real digest instead.
 
 ## Limitations
 
 - **FTP only**: the digest and the viewer are deployed over FTP(S). Other targets (local folder, SFTP, S3…) are not supported yet.
-- **Rebuild after configuring**: the configuration is written in TypeScript; run `npm run build` (or `npm run deploy:feed`) after editing it.
+- **Rebuild after configuring**: the configuration is written in TypeScript. Run `npm run build` (or `npm run deploy:feed`) after editing it.
 - **No category rules yet**: categories can declare `rules`, but these are not applied yet.
 - **No memory between runs**: each run only sees what the feeds currently publish.
 - **Public by default**: anyone who knows your viewer's URL can read your digest.
