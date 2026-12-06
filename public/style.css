@@ -11,6 +11,7 @@ html {
     --accent-filter: brightness(0) saturate(100%) invert(79%) sepia(52%) saturate(3220%) hue-rotate(331deg) brightness(99%) contrast(108%);
     --default-tag-color: #f8c062;
     --default-tag-background-color: #5c3711;
+    --thumbnail-background-color: #e7e7e7;
 }
 
 html[data-theme=dark] {
@@ -27,6 +28,7 @@ html[data-theme=dark] {
     --background-color-error-contrast: #ac8080;
     --background-contrast-color: #9f9fa9;
     --shadow-color: transparent;
+    --thumbnail-background-color: #202020;
 }
 
 @font-face {
@@ -152,12 +154,9 @@ main {
     gap: 0.5rem;
 }
 
-/* Featured first item, only when the grid fits at least 2 columns (2 × 20rem + 2rem gap) */
-@container (min-width: 42rem) {
-    .item:first-child {
-        grid-column: span 2;
-        grid-row: span 2;
-    }
+.item:has(img.thumbnail) {
+    grid-column: span 1;
+    grid-row: span 2;
 }
 
 .item .item-header .feed-home-link {
@@ -201,6 +200,7 @@ main {
 }
 
 .item img.thumbnail {
+    background: var(--thumbnail-background-color);
     border-radius: 0.5rem;
     cursor: zoom-in;
     height: 10rem;

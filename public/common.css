@@ -187,21 +187,16 @@ main {
     width: 2rem;
 }
 
-.item img.thumbnail {
-    border-radius: 0.5rem;
-    cursor: zoom-in;
-    height: 10rem;
-    max-width: 100%;
-    object-fit: cover;
-    width: 100%;
-}
-
 .item a {
     text-decoration: none;
 }
 
 .item a:hover {
     text-decoration: underline;
+}
+
+.item .description {
+    display: none;
 }
 
 .item .categories-wrapper {
