@@ -38,8 +38,8 @@ export interface IExtractionResult {
 
 
 const FAVICON_PATHS = ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png'];
-const FAVICON_TIMEOUT_IN_MS = 5000;
-const MAX_FETCH_ATTEMPTS = 3;
+const FAVICON_TIMEOUT_IN_MS = 100000;
+const MAX_FETCH_ATTEMPTS = 5;
 const RETRY_DELAY_IN_MS = 2000;
 
 
