@@ -133,6 +133,12 @@ async function load() {
             fetchedEl.textContent = '';
         }
 
+        // Number of feeds that failed, shown on the diagnosis icon
+        const errorsCount = feeds.filter(feed => feed.error).length;
+        if (errorsCount) {
+            document.getElementById('errors-count').textContent = errorsCount;
+        }
+
         // Create and append list items for each feed item
         items.forEach(item => {
             const feed = feeds.find(f => f.feedData.url === item.feedUrl) || { feedData: {} };
