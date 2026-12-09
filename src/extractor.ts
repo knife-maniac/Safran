@@ -41,7 +41,7 @@ const FAVICON_PATHS = ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png'];
 const FAVICON_TIMEOUT_IN_MS = 5000;
 const MAX_FETCH_ATTEMPTS = 3;
 const RETRY_DELAY_IN_MS = 2000;
-const MAX_CONCURRENT_EXTRACTIONS = 4;
+const MAX_CONCURRENT_REQUESTS = 4;
 
 
 async function getFeedIcon(feed: ParsedFeed, feedUrl: string): Promise<string | null> {
@@ -93,16 +93,16 @@ function resolveUrl(url: string | null, itemUrl: string | null, feedUrl: string)
     }
 }
 
-function getErrorMessage(error: unknown): string {
+export function getErrorMessage(error: unknown): string {
     if (!(error instanceof Error)) return String(error);
     // fetch() only says 'fetch failed', the actual reason (timeout, DNS, TLS…) is in the cause
     return error.cause instanceof Error ? `${error.message} (${error.cause.message})` : error.message;
 }
 
-async function fetchWithRetries(url: string): Promise<Response> {
+export async function fetchWithRetries(url: string, timeoutInMs?: number): Promise<Response> {
     for (let attempt = 1; ; attempt++) {
         try {
-            return await fetch(url);
+            return await fetch(url, { signal: timeoutInMs ? AbortSignal.timeout(timeoutInMs) : undefined });
         } catch (error) {
             // Network errors are often transient (e.g. a busy server not answering), so retry before giving up
             if (attempt >= MAX_FETCH_ATTEMPTS) throw error;
@@ -110,6 +110,13 @@ async function fetchWithRetries(url: string): Promise<Response> {
             await setTimeout(RETRY_DELAY_IN_MS);
         }
     }
+}
+
+export async function forEachConcurrently<T>(values: T[], callback: (value: T) => Promise<void>): Promise<void> {
+    const queue = [...values];
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_REQUESTS }, async () => {
+        while (queue.length) await callback(queue.shift()!);
+    }));
 }
 
 
@@ -143,21 +150,17 @@ export async function extract(feeds: IFeedConfiguration[]): Promise<IExtractionR
     const data: IFeedExtractionResult[] = [];
     const fetchedAt = new Date().toISOString();
     const startTime = Date.now(); // Time how long it takes to extract all feeds
-    const queue = [...feeds];
-    await Promise.all(Array.from({ length: MAX_CONCURRENT_EXTRACTIONS }, async () => {
-        let feed: IFeedConfiguration | undefined;
-        while ((feed = queue.shift())) {
-            console.log(`Extracting feed '${feed.name}...'`);
-            const { error, feedData, feedItems } = await extractFeed(feed);
-            if (error || feedItems === undefined) {
-                data.push({ feedData, error: `Failed to fetch feed '${feed.name}' (${feed.url}) : ${error || 'Unknown error'}` });
-                console.warn(`Failed to fetch feed '${feed.name}' (${feed.url}) : ${error}`);
-            } else if (feedItems) {
-                data.push({ feedData, feedItems });
-                console.log(`Extracted ${feedItems.length} items from feed '${feed.name}'`);
-            }
+    await forEachConcurrently(feeds, async feed => {
+        console.log(`Extracting feed '${feed.name}...'`);
+        const { error, feedData, feedItems } = await extractFeed(feed);
+        if (error || feedItems === undefined) {
+            data.push({ feedData, error: `Failed to fetch feed '${feed.name}' (${feed.url}) : ${error || 'Unknown error'}` });
+            console.warn(`Failed to fetch feed '${feed.name}' (${feed.url}) : ${error}`);
+        } else if (feedItems) {
+            data.push({ feedData, feedItems });
+            console.log(`Extracted ${feedItems.length} items from feed '${feed.name}'`);
         }
-    }));
+    });
     const endTime = Date.now();
     const timeToFetchInMs = endTime - startTime;
     return { data, fetchedAt, timeToFetchInMs };

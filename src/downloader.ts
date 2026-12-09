@@ -1,13 +1,13 @@
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 
-import { IExtractedItem } from './extractor.js';
+import { IExtractedItem, fetchWithRetries, forEachConcurrently, getErrorMessage } from './extractor.js';
 import { IFeedTransformationResult } from './transformer.js';
 
 
 export const MEDIA_DIR = 'media';
 const MAX_IMAGE_SIZE_IN_BYTES = 20 * 1024 * 1024;
-const TIMEOUT_IN_MS = 600000;
+const TIMEOUT_IN_MS = 10000;
 const EXTENSIONS: Record<string, string> = {
     'image/avif': 'avif',
     'image/gif': 'gif',
@@ -21,7 +21,7 @@ const EXTENSIONS: Record<string, string> = {
 
 async function downloadImage(url: string): Promise<string | null> {
     try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_IN_MS) });
+        const response = await fetchWithRetries(url, TIMEOUT_IN_MS);
         const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
         const extension = EXTENSIONS[contentType];
         if (!response.ok || !extension) {
@@ -36,7 +36,7 @@ async function downloadImage(url: string): Promise<string | null> {
         await fs.writeFile(`dist/${MEDIA_DIR}/${fileName}`, content);
         return `${MEDIA_DIR}/${fileName}`;
     } catch (error) {
-        console.warn(`Failed to download image '${url}' : ${error instanceof Error ? error.message : error}`);
+        console.warn(`Failed to download image '${url}' : ${getErrorMessage(error)}`);
         return null;
     }
 }
@@ -45,12 +45,13 @@ export async function downloadImages(feeds: IFeedTransformationResult[], items: 
     // Start from an empty folder, so that it only contains images referenced by the feed
     await fs.rm(`dist/${MEDIA_DIR}`, { recursive: true, force: true });
     await fs.mkdir(`dist/${MEDIA_DIR}`, { recursive: true });
-    await Promise.all([
-        ...feeds.map(async ({ feedData }) => {
+    const downloads = [
+        ...feeds.map(({ feedData }) => async () => {
             if (feedData?.feedIcon) feedData.feedIcon = await downloadImage(feedData.feedIcon);
         }),
-        ...items.map(async item => {
+        ...items.map(item => async () => {
             if (item.image) item.image = await downloadImage(item.image);
         })
-    ]);
+    ];
+    await forEachConcurrently(downloads, download => download());
 }
