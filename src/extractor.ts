@@ -38,9 +38,10 @@ export interface IExtractionResult {
 
 
 const FAVICON_PATHS = ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png'];
-const FAVICON_TIMEOUT_IN_MS = 100000;
-const MAX_FETCH_ATTEMPTS = 5;
+const FAVICON_TIMEOUT_IN_MS = 5000;
+const MAX_FETCH_ATTEMPTS = 3;
 const RETRY_DELAY_IN_MS = 2000;
+const MAX_CONCURRENT_EXTRACTIONS = 4;
 
 
 async function getFeedIcon(feed: ParsedFeed, feedUrl: string): Promise<string | null> {
@@ -142,15 +143,19 @@ export async function extract(feeds: IFeedConfiguration[]): Promise<IExtractionR
     const data: IFeedExtractionResult[] = [];
     const fetchedAt = new Date().toISOString();
     const startTime = Date.now(); // Time how long it takes to extract all feeds
-    await Promise.all(feeds.map(async feed => {
-        console.log(`Extracting feed '${feed.name}...'`);
-        const { error,feedData, feedItems } = await extractFeed(feed);
-        if (error || feedItems === undefined) {
-            data.push({ feedData, error: `Failed to fetch feed '${feed.name}' (${feed.url}) : ${error || 'Unknown error'}` });
-            console.warn(`Failed to fetch feed '${feed.name}' (${feed.url}) : ${error}`);
-        } else if (feedItems) {
-            data.push({ feedData, feedItems });
-            console.log(`Extracted ${feedItems.length} items from feed '${feed.name}'`);
+    const queue = [...feeds];
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_EXTRACTIONS }, async () => {
+        let feed: IFeedConfiguration | undefined;
+        while ((feed = queue.shift())) {
+            console.log(`Extracting feed '${feed.name}...'`);
+            const { error, feedData, feedItems } = await extractFeed(feed);
+            if (error || feedItems === undefined) {
+                data.push({ feedData, error: `Failed to fetch feed '${feed.name}' (${feed.url}) : ${error || 'Unknown error'}` });
+                console.warn(`Failed to fetch feed '${feed.name}' (${feed.url}) : ${error}`);
+            } else if (feedItems) {
+                data.push({ feedData, feedItems });
+                console.log(`Extracted ${feedItems.length} items from feed '${feed.name}'`);
+            }
         }
     }));
     const endTime = Date.now();
