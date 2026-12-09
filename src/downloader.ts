@@ -7,7 +7,7 @@ import { IFeedTransformationResult } from './transformer.js';
 
 export const MEDIA_DIR = 'media';
 const MAX_IMAGE_SIZE_IN_BYTES = 20 * 1024 * 1024;
-const TIMEOUT_IN_MS = 10000;
+const TIMEOUT_IN_MS = 60000;
 const EXTENSIONS: Record<string, string> = {
     'image/avif': 'avif',
     'image/gif': 'gif',

@@ -47,17 +47,21 @@ const MAX_CONCURRENT_REQUESTS = 4;
 async function getFeedIcon(feed: ParsedFeed, feedUrl: string): Promise<string | null> {
     // Return the first of the feed's own icon (which can be broken) and conventional favicon locations that serves an image
     const candidates = feed?.image?.url ? [feed.image.url, ...FAVICON_PATHS] : FAVICON_PATHS;
+    const errors: string[] = [];
     for (const candidate of candidates) {
         try {
             const faviconUrl = new URL(candidate, feedUrl).href;
-            const response = await fetch(faviconUrl, { signal: AbortSignal.timeout(FAVICON_TIMEOUT_IN_MS) });
+            const response = await fetchWithRetries(faviconUrl, FAVICON_TIMEOUT_IN_MS);
             await response.body?.cancel();
             // Some servers answer missing files with an HTML page, hence the content type check
-            if (response.ok && response.headers.get('content-type')?.startsWith('image/')) return faviconUrl;
-        } catch (err) {
-            continue;
+            const contentType = response.headers.get('content-type');
+            if (response.ok && contentType?.startsWith('image/')) return faviconUrl;
+            errors.push(`'${faviconUrl}' (${response.status}, '${contentType}')`);
+        } catch (error) {
+            errors.push(`'${candidate}' (${getErrorMessage(error)})`);
         }
     }
+    console.warn(`No icon found for feed '${feedUrl}' : ${errors.join(', ')}`);
     return null;
 }
 
